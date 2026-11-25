@@ -87,6 +87,7 @@ export interface TopicNeededResult {
 export interface Env extends Cloudflare.Env {
   ASSISTANT_DO: DurableObjectNamespace<AssistantDurableObject>
   API_KEY: string
+  RATE_LIMITER: RateLimit
   OPENROUTER_API_KEY?: string
   /**
    * Optional overrides for the defaults baked into src/ai.ts; unset on a fresh deploy.

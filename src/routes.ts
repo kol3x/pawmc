@@ -3,7 +3,7 @@ import { errorMessage } from "./errors"
 import type { Env, MutationResult } from "./index"
 
 /**
- * HTTP layer: API-key auth and the route table. Receives every request from the worker entrypoint, resolves the singleton Durable Object stub, and maps DO results to JSON responses.
+ * HTTP layer: API-key auth, per-IP rate limiting, and the route table. Receives every request from the worker entrypoint, resolves the singleton Durable Object stub, and maps DO results to JSON responses.
  */
 
 const ChatRequest = z.object({
@@ -67,7 +67,31 @@ function mutationResponse(result: MutationResult, label: string): Response {
 }
 
 /**
- * HTTP request handler that routes requests to chat, category, conversation, and summary management endpoints. Validates API key authorization and processes GET, POST, and DELETE methods.
+ * Constant-time equality over two byte buffers: XOR-accumulates every byte so the loop's duration depends only on the length, not on where a mismatch occurs. Inputs of different lengths return false immediately (lengths are not secret here — both digests are fixed-size SHA-256).
+ */
+function timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  const x = new Uint8Array(a)
+  const y = new Uint8Array(b)
+  let diff = 0
+  for (let i = 0; i < x.length; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0)
+  return diff === 0
+}
+
+/**
+ * Compares the request's Bearer key against the configured API key without leaking where a mismatch occurs: both sides are SHA-256 digested first, so the comparison runs over fixed 32-byte digests and reveals nothing about the plaintext (including its length).
+ */
+async function apiKeyMatches(apiKey: string, expected: string): Promise<boolean> {
+  const encoder = new TextEncoder()
+  const [provided, configured] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(apiKey)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ])
+  return timingSafeEqual(provided, configured)
+}
+
+/**
+ * HTTP request handler that routes requests to chat, category, conversation, and summary management endpoints. Validates API key authorization and rate-limits failed authentication attempts per client IP, then processes GET, POST, and DELETE methods.
  */
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
   const stage = "fetch"
@@ -75,15 +99,22 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     const url = new URL(request.url)
     const stub = env.ASSISTANT_DO.getByName("singleton")
 
-    const authHeader = request.headers.get("Authorization")
-    const apiKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null
     if (!env.API_KEY) {
       return Response.json(
         { error: "API_KEY is not configured on this worker. Add it in the Cloudflare dashboard under Settings > Variables and Secrets, then reload." },
         { status: 401 },
       )
     }
-    if (!apiKey || apiKey !== env.API_KEY) {
+
+    const authHeader = request.headers.get("Authorization")
+    const apiKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null
+    if (!apiKey || !(await apiKeyMatches(apiKey, env.API_KEY))) {
+      // Only failed authentications consume rate-limit budget: correct keys never see
+      // the limiter, so normal usage is unthrottled and guesses are what get counted.
+      const rateLimit = await env.RATE_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" })
+      if (!rateLimit.success) {
+        return Response.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } })
+      }
       return Response.json({ error: "Unauthorized" }, { status: 401 })
     }
 

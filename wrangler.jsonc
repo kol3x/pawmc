@@ -20,6 +20,13 @@
 	"ai": {
 		"binding": "AI"
 	},
+	"ratelimits": [
+		{
+			"name": "RATE_LIMITER",
+			"namespace_id": "pawmc-api-rate-limit",
+			"simple": { "limit": 30, "period": 60 }
+		}
+	],
 	"triggers": {
 		"crons": [
 			"0 0 * * *"

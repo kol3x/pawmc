@@ -15,9 +15,12 @@ import { handleRequest } from "../src/routes"
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+let nextTestIp = 1
+
 function request(path: string, init?: RequestInit): Request {
   const headers = new Headers(init?.headers)
   headers.set("Authorization", "Bearer test-api-key")
+  headers.set("CF-Connecting-IP", `10.0.0.${nextTestIp++}`)
   return new Request(`https://example.com${path}`, { ...init, headers })
 }
 
@@ -112,6 +115,27 @@ it("rejects requests with a wrong api key", async () => {
   )
   expect(response.status).toBe(401)
   expect(((await response.json()) as { error: string }).error).toBe("Unauthorized")
+})
+
+it("rate limits repeated unauthorized attempts from one ip", async () => {
+  const headers = () =>
+    new Headers({ Authorization: "Bearer nope", "CF-Connecting-IP": "203.0.113.7" })
+  for (let i = 0; i < 30; i++) {
+    const response = await exports.default.fetch(new Request("https://example.com/categories", { headers: headers() }))
+    expect(response.status).toBe(401)
+  }
+  const blocked = await exports.default.fetch(new Request("https://example.com/categories", { headers: headers() }))
+  expect(blocked.status).toBe(429)
+  expect(((await blocked.json()) as { error: string }).error).toBe("Too many requests")
+})
+
+it("does not rate limit correct-key usage from one ip", async () => {
+  const headers = () =>
+    new Headers({ Authorization: "Bearer test-api-key", "CF-Connecting-IP": "203.0.113.8" })
+  for (let i = 0; i < 35; i++) {
+    const response = await exports.default.fetch(new Request("https://example.com/categories", { headers: headers() }))
+    expect(response.status).toBe(200)
+  }
 })
 
 it("explains when the api key is not configured on the worker", async () => {
