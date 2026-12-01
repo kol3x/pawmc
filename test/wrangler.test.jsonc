@@ -27,7 +27,7 @@
 	"ratelimits": [
 		{
 			"name": "RATE_LIMITER",
-			"namespace_id": "pawmc-test-rate-limit",
+			"namespace_id": "0bd08d2c25e1b1d033889405c9682325",
 			"simple": { "limit": 30, "period": 60 }
 		}
 	],
