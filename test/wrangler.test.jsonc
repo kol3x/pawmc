@@ -27,7 +27,7 @@
 	"ratelimits": [
 		{
 			"name": "RATE_LIMITER",
-			"namespace_id": "0bd08d2c25e1b1d033889405c9682325",
+			"namespace_id": "92143701",
 			"simple": { "limit": 30, "period": 60 }
 		}
 	],
