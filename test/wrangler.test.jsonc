@@ -24,6 +24,13 @@
 		"AI_SYSTEM_INSTRUCTION": "User values succinct and direct outputs.",
 		"OPENROUTER_API_KEY": "test-openrouter-key"
 	},
+	"ratelimits": [
+		{
+			"name": "RATE_LIMITER",
+			"namespace_id": "92143701",
+			"simple": { "limit": 30, "period": 60 }
+		}
+	],
 	"observability": {
 		"enabled": false
 	}

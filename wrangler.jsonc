@@ -20,6 +20,16 @@
 	"ai": {
 		"binding": "AI"
 	},
+	"ratelimits": [
+		{
+			"name": "RATE_LIMITER",
+			"namespace_id": "92143701",
+			"simple": {
+				"limit": 30,
+				"period": 60
+			}
+		}
+	],
 	"triggers": {
 		"crons": [
 			"0 0 * * *"
